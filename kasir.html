@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Kasir — Giny’s</title><link rel="icon" type="image/png" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#0E3B1E;--ink:#0B2F17;--mut:#5E6B5C;--line:#DAD7C8}
+*{box-sizing:border-box}body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#EFEBDD;color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:10px 16px;font-weight:600}
+button:disabled{opacity:.5}.pri{background:var(--g);color:#fff}.sec{background:#fff;border:1.5px solid var(--line);color:var(--ink)}.bad{background:#fff;color:#B3261E;border:1.5px solid #E7C4C1}
+#gate{max-width:340px;margin:12vh auto;background:#fff;border-radius:24px;padding:28px;text-align:center}#gate img{height:44px;margin-bottom:12px}
+input{font:inherit;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;width:100%;margin:10px 0}
+header{position:sticky;top:0;background:var(--g);color:#fff;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;z-index:5}
+header img{height:30px}header input{width:auto;margin:0;padding:8px 10px}.sp{flex:1}.sum{font-size:.9rem;opacity:.9}
+#list{max-width:900px;margin:18px auto;padding:0 14px;display:grid;gap:12px}
+.o{display:grid;grid-template-columns:72px 1fr auto;gap:14px;background:#fff;border-radius:18px;padding:14px;align-items:center;border-left:8px solid #E2C170}
+.o.Lunas{border-color:#2F7D46}.o.Selesai{border-color:#B9B9B9;opacity:.65}.o.Batal{border-color:#B3261E;opacity:.55}
+.q{font-size:2rem;font-weight:700;text-align:center;line-height:1}.q small{display:block;font-size:.65rem;font-weight:500;color:var(--mut)}
+.o ul{margin:6px 0;padding-left:18px;font-size:.9rem}.st{font-weight:600}.act{display:grid;gap:8px}.empty{text-align:center;color:var(--mut);padding:40px}
+@media(max-width:640px){.o{grid-template-columns:56px 1fr}.act{grid-column:1/-1;grid-template-columns:1fr 1fr}}
+</style></head><body>
+<div id="gate"><img src="logo-green.webp" alt="Giny’s"><h3 style="margin:0">Kasir</h3><input id="pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off"><button class="pri" id="go" style="width:100%">Masuk</button><p id="gerr" style="color:#B3261E;min-height:1.2em;margin:8px 0 0;font-size:.9rem"></p></div>
+<div id="app" hidden><header><img src="logo-white.webp" alt="Giny’s"><input type="date" id="day"><button class="sec" id="rf">Refresh</button><span class="sum" id="sum"></span><span class="sp"></span><button class="sec" id="out">Keluar</button></header><div id="list"></div></div>
+<script>
+const CFG={logUrl:"https://script.google.com/macros/s/AKfycby_eoGcCMjhhgZ-HLqE3G35BB5zwZOjwWsMyactW4lPw93FMAFR3CmmfYbqr4ArU1B7iw/exec",site:"https://ginys.vercel.app",poll:15000,
+  paper:{receipt:"58mm",labelW:"40mm",labelH:"30mm"},   /* ukuran kertas: sesuaikan dengan printermu */
+  ice:{"Regular ice":"100%","Less ice":"50%","No ice":"0%"}};
+const $=s=>document.querySelector(s),esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rp=n=>"Rp"+Number(n).toLocaleString("id-ID");
+let PIN=localStorage.getItem("kpin")||"",ORD=[],busy=false,seen=-1;
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>{o.stop();a.close()},250)}catch(_){}}
+function api(p){return new Promise((ok,no)=>{
+  const cb="k"+Date.now()+Math.floor(Math.random()*1e4),s=document.createElement("script");
+  const end=()=>{clearTimeout(t);delete window[cb];s.remove()},t=setTimeout(()=>{end();no()},12000);
+  window[cb]=d=>{end();ok(d)};s.onerror=()=>{end();no()};
+  s.src=CFG.logUrl+"?"+new URLSearchParams({...p,pin:PIN,callback:cb});document.head.appendChild(s);
+})}
+function parse(s){return String(s).split(" | ").map(l=>{const [left,price]=l.split(" — "),m=left.match(/^(\d+)× (.*)$/),seg=(m?m[2]:left).split(" · "),qty=m?+m[1]:1,tot=+String(price||"").replace(/\D/g,"");return{qty,name:seg[0],ice:seg[1]||"Regular ice",adds:seg.slice(2).map(a=>a.replace(/^\+/,"")),unit:Math.round(tot/qty)}})}
+const B=(a,id,t,c)=>`<button class="${c}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
+const btns=o=>o.status==="Menunggu bayar"?B("pay",o.id,"Lunas &amp; Cetak","pri")+B("cancel",o.id,"Batal","bad"):o.status==="Lunas"?B("print",o.id,"Cetak ulang","sec")+B("done",o.id,"Selesai","pri"):o.status==="Selesai"?B("print",o.id,"Cetak ulang","sec"):"";
+const card=o=>`<article class="o ${esc(o.status)}"><div class="q"><small>Antrian</small>${o.queue||"-"}</div><div><b>${esc(o.name)}</b> · ${esc(o.phone)} · Pickup ${esc(o.time)}<ul>${parse(o.items).map(i=>`<li>${i.qty}× ${esc(i.name)} — ${esc(i.ice)}${i.adds.length?", +"+esc(i.adds.join(", +")):""}</li>`).join("")}</ul><span class="st">${rp(o.total)} · ${esc(o.status)}</span> <small>${esc(o.id)}</small></div><div class="act">${btns(o)}</div></article>`;
+function draw(){
+  const c=s=>ORD.filter(o=>o.status===s).length;
+  $("#sum").textContent=ORD.length+" order · "+c("Menunggu bayar")+" menunggu bayar · "+c("Lunas")+" lunas";
+  if(seen>=0&&ORD.length>seen)beep();seen=ORD.length;
+  $("#list").innerHTML=ORD.length?ORD.map(card).join(""):'<p class="empty">Belum ada order untuk tanggal ini.</p>';
+}
+function logout(msg){localStorage.removeItem("kpin");PIN="";$("#app").hidden=true;$("#gate").hidden=false;$("#gerr").textContent=msg||""}
+async function load(){
+  try{
+    const d=await api({action:"list",date:$("#day").value});
+    if(!d.ok){logout("PIN salah, atau KASIR_PIN belum diisi di Apps Script.");return false}
+    ORD=d.orders;draw();return true;
+  }catch(_){$("#sum").textContent="Gagal terhubung, mencoba lagi…";$("#gerr").textContent="Gagal terhubung ke server.";return false}
+}
+async function enter(){PIN=$("#pin").value.trim()||PIN;if(!PIN)return;$("#gerr").textContent="Memeriksa…";if(await load()){localStorage.setItem("kpin",PIN);$("#gate").hidden=true;$("#app").hidden=false;$("#gerr").textContent=""}}
+
+/* ---------- cetak ---------- */
+const CSSP="*{box-sizing:border-box}body{margin:0;font-family:Poppins,Arial,sans-serif;color:#000}";
+function strukHTML(o){
+  const it=parse(o.items),qty=it.reduce((a,i)=>a+i.qty,0),n=new Date(),dt=n.toLocaleDateString("sv-SE")+" | "+n.toTimeString().slice(0,5);
+  const lines=it.map(i=>`<p class="b">${esc(i.name)}</p><p>${esc(i.ice)}${i.adds.length?" · +"+esc(i.adds.join(" +")):""}<br>${i.qty} x ${rp(i.unit)}</p>`).join("");
+  return `<!DOCTYPE html><meta charset="utf-8"><style>@page{size:${CFG.paper.receipt} auto;margin:0}${CSSP}body{width:${CFG.paper.receipt};padding:3mm;font-size:11px;line-height:1.35;text-align:center}img{width:18mm}p{margin:0 0 5px}.b{font-weight:700}.r{display:flex;justify-content:space-between;font-weight:700;margin-bottom:5px}</style><img src="giny-head.webp"><p class="b" style="font-size:14px;margin-top:4px">Order Number: ${o.queue||"-"}</p><p class="b">Giny’s</p><p>Your Personal Nutrition Genie<br>${dt}<br>Pickup ${esc(o.time)} · Cashier: Website</p>${lines}<p>Total Qty : ${qty}</p><div class="r"><span>Total</span><span>${rp(o.total)}</span></div><p>Payment by QRIS</p><p>Visit Our Website<br>${CFG.site.replace("https://","")}</p><p>Be Part of Giny’s!<br>@ginys.official</p><p style="height:8mm"></p>`;
+}
+function labelHTML(o){
+  const cups=[];parse(o.items).forEach(i=>{for(let k=0;k<i.qty;k++)cups.push(i)});
+  return `<!DOCTYPE html><meta charset="utf-8"><style>@page{size:${CFG.paper.labelW} ${CFG.paper.labelH};margin:0}${CSSP}.l{width:${CFG.paper.labelW};height:${CFG.paper.labelH};padding:2mm 2.5mm;overflow:hidden;page-break-after:always;font-size:9px;line-height:1.3;font-weight:600}.t{display:flex;justify-content:space-between;align-items:center}.t img{height:6mm}.t b{font-size:15px}.n{font-size:12px;font-weight:700;margin-top:1mm}</style>`+cups.map((c,k)=>`<div class="l"><div class="t"><img src="logo-black.png"><b>#${o.queue||"-"}</b></div><div class="n">${esc(c.name)} – 1x</div>Ice Level – ${esc(CFG.ice[c.ice]||c.ice)}<br>Add ons – ${c.adds.length?esc(c.adds.join(", ")):"None"}<br>${k+1}/${cups.length}</div>`).join("");
+}
+function printDoc(html){return new Promise(res=>{const f=document.createElement("iframe");f.style.cssText="position:fixed;width:0;height:0;border:0;right:0;bottom:0";document.body.appendChild(f);f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>{f.remove();res()},500)},300);f.srcdoc=html})}
+async function printOrder(o){await printDoc(strukHTML(o));await printDoc(labelHTML(o))}
+
+/* ---------- events ---------- */
+$("#list").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-a]");if(!b||busy)return;
+  const o=ORD.find(x=>x.id===b.dataset.id),a=b.dataset.a,st=s=>api({action:"status",id:o.id,status:s});busy=true;b.disabled=true;
+  try{
+    if(a==="pay"){await st("Lunas");o.status="Lunas";draw();await printOrder(o)}
+    else if(a==="print")await printOrder(o);
+    else if(a==="done")await st("Selesai");
+    else if(a==="cancel"&&confirm("Batalkan order "+o.id+"?"))await st("Batal");
+  }catch(_){alert("Gagal menyimpan. Cek koneksi lalu coba lagi.")}
+  busy=false;load();
+});
+$("#go").onclick=enter;$("#pin").onkeydown=e=>{if(e.key==="Enter")enter()};
+$("#rf").onclick=load;$("#out").onclick=()=>logout();$("#day").onchange=()=>{seen=-1;load()};
+setInterval(()=>{if(!$("#app").hidden&&!busy&&!document.hidden)load()},CFG.poll);
+$("#day").value=today();if(PIN)enter();
+</script></body></html>
