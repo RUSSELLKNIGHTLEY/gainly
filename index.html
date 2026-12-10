@@ -838,7 +838,7 @@ function openModal(){
   $("#step1").hidden=false;$("#step2").hidden=true;$("#payTitle").textContent="Kirim pesanan kamu";
   setWa();paintQueue();
   $("#payModal").classList.add("open");document.body.style.overflow="hidden";$("#closeModal").focus();
-  if(fresh){logOrder(o).then(q=>{o.queue=q;o.pending=false;if(o===currentOrder){setWa();paintQueue()}});setTimeout(()=>{if(o===currentOrder&&o.pending)waBusy(false)},8000)}
+  if(fresh){logOrder(o).then(q=>{o.queue=q;o.pending=false;if(o===currentOrder){setWa();paintQueue()}if(!$("#p-cart").hidden)trackLoad(true);});setTimeout(()=>{if(o===currentOrder&&o.pending)waBusy(false)},8000)}
 }
 
 function goStep2(){
@@ -875,21 +875,27 @@ function tkRow(o){
   const its=String(o.items).split(" | ").map(l=>l.split(" — ")[0].split(" · ")[0]).join(", ");
   return `<div class="tk"><b>${o.queue?"#"+o.queue:"-"}</b><div><span class="it">${esc(its)}</span><small>${tkQ?esc(o.day)+" · ":""}Pickup ${esc(o.time)} · ${esc(o.phone)}</small></div><em class="${esc(o.status)}">${esc(TK_LABEL[o.status]||o.status)}</em></div>`;
 }
-async function trackLoad(){
+let tkSig="";
+async function trackLoad(silent){
   const box=$("#trackList");if(!CONFIG.logUrl)return;
-  box.innerHTML='<p class="tk-note">Memuat…</p>';
-  $("#trackTitle").innerHTML=tkQ?'<span>Pesanan untuk nomor itu</span><button id="tkAll">Lihat antrian hari ini</button>':"Antrian hari ini";
+  if(!silent){
+    box.innerHTML='<p class="tk-note">Memuat…</p>';tkSig="";
+    $("#trackTitle").innerHTML=tkQ?'<span>Pesanan untuk nomor itu</span><button id="tkAll">Lihat antrian hari ini</button>':"Antrian hari ini";
+  }
   try{
-    const d=await gjsonp(tkQ?{action:"track",phone:tkQ}:{action:"track",date:todayISO()});
+    const d=await gjsonp(tkQ?{action:"track",phone:tkQ,date:todayISO()}:{action:"track",date:todayISO()});
     if(!d||!d.ok)throw 0;
-    box.innerHTML=d.orders.length?d.orders.map(tkRow).join(""):'<p class="tk-note">'+(tkQ?"Tidak ada pesanan untuk nomor itu.":"Belum ada pesanan hari ini.")+'</p>';
-  }catch(_){box.innerHTML='<p class="tk-note">Gagal memuat. Coba lagi sebentar.</p>'}
+    const sig=JSON.stringify(d.orders);if(silent&&sig===tkSig)return; /* tidak ada perubahan: jangan digambar ulang */
+    tkSig=sig;
+    box.innerHTML=d.orders.length?d.orders.map(tkRow).join(""):'<p class="tk-note">'+(tkQ?"Tidak ada pesanan aktif untuk nomor itu.":"Belum ada pesanan hari ini.")+'</p>';
+  }catch(_){if(!silent)box.innerHTML='<p class="tk-note">Gagal memuat. Coba lagi sebentar.</p>'}
 }
 function doTrack(){const d=$("#trackPhone").value.replace(/\D/g,"");if(d&&d.length<9){showToast("Masukkan nomor WhatsApp lengkap");return}tkQ=d;trackLoad()}
 $("#trackBtn").addEventListener("click",doTrack);
 $("#trackPhone").addEventListener("keydown",e=>{if(e.key==="Enter")doTrack()});
 document.addEventListener("click",e=>{if(e.target.id==="tkAll"){tkQ="";$("#trackPhone").value="";trackLoad()}});
-setInterval(()=>{if(!$("#p-cart").hidden&&!document.hidden)trackLoad()},20000);
+setInterval(()=>{if(!$("#p-cart").hidden&&!document.hidden)trackLoad(true)},20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("#p-cart").hidden)trackLoad(true)});
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{

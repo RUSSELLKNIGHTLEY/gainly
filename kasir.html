@@ -13,7 +13,7 @@ header{position:sticky;top:0;background:var(--g);color:#fff;padding:12px 18px;di
 header img{height:30px}header input{width:auto;margin:0;padding:8px 10px}.sp{flex:1}.sum{font-size:.9rem;opacity:.9}
 #list{max-width:900px;margin:18px auto;padding:0 14px;display:grid;gap:12px}
 .o{display:grid;grid-template-columns:72px 1fr auto;gap:14px;background:#fff;border-radius:18px;padding:14px;align-items:center;border-left:8px solid #E2C170}
-.o.Lunas{border-color:#2F7D46}.o.Selesai{border-color:#B9B9B9;opacity:.65}.o.Batal{border-color:#B3261E;opacity:.55}
+.o.Lunas{border-color:#2F7D46}.o.Selesai{border-color:#3B7DD8}.o.Diambil{border-color:#B9B9B9;opacity:.55}.o.Batal{border-color:#B3261E;opacity:.55}
 .q{font-size:2rem;font-weight:700;text-align:center;line-height:1}.q small{display:block;font-size:.65rem;font-weight:500;color:var(--mut)}
 .o ul{margin:6px 0;padding-left:18px;font-size:.9rem}.st{font-weight:600}.act{display:grid;gap:8px}.empty{text-align:center;color:var(--mut);padding:40px}
 @media(max-width:640px){.o{grid-template-columns:56px 1fr}.act{grid-column:1/-1;grid-template-columns:1fr 1fr}}
@@ -37,11 +37,11 @@ function api(p){return new Promise((ok,no)=>{
 })}
 function parse(s){return String(s).split(" | ").map(l=>{const [left,price]=l.split(" — "),m=left.match(/^(\d+)× (.*)$/),seg=(m?m[2]:left).split(" · "),qty=m?+m[1]:1,tot=+String(price||"").replace(/\D/g,"");return{qty,name:seg[0],ice:seg[1]||"Regular ice",adds:seg.slice(2).map(a=>a.replace(/^\+/,"")),unit:Math.round(tot/qty)}})}
 const B=(a,id,t,c)=>`<button class="${c}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
-const btns=o=>o.status==="Menunggu bayar"?B("pay",o.id,"Lunas &amp; Cetak","pri")+B("cancel",o.id,"Batal","bad"):o.status==="Lunas"?B("print",o.id,"Cetak ulang","sec")+B("done",o.id,"Selesai","pri"):o.status==="Selesai"?B("print",o.id,"Cetak ulang","sec"):"";
+const btns=o=>o.status==="Menunggu bayar"?B("pay",o.id,"Lunas &amp; Cetak","pri")+B("cancel",o.id,"Batal","bad"):o.status==="Lunas"?B("print",o.id,"Cetak ulang","sec")+B("done",o.id,"Selesai","pri"):o.status==="Selesai"?B("print",o.id,"Cetak ulang","sec")+B("taken",o.id,"Sudah diambil","pri"):"";
 const card=o=>`<article class="o ${esc(o.status)}"><div class="q"><small>Antrian</small>${o.queue||"-"}</div><div><b>${esc(o.name)}</b> · ${esc(o.phone)} · Pickup ${esc(o.time)}<ul>${parse(o.items).map(i=>`<li>${i.qty}× ${esc(i.name)} — ${esc(i.ice)}${i.adds.length?", +"+esc(i.adds.join(", +")):""}</li>`).join("")}</ul><span class="st">${rp(o.total)} · ${esc(o.status)}</span> <small>${esc(o.id)}</small></div><div class="act">${btns(o)}</div></article>`;
 function draw(){
   const c=s=>ORD.filter(o=>o.status===s).length;
-  $("#sum").textContent=ORD.length+" order · "+c("Menunggu bayar")+" menunggu bayar · "+c("Lunas")+" lunas";
+  $("#sum").textContent=ORD.length+" order · "+c("Menunggu bayar")+" menunggu bayar · "+c("Lunas")+" lunas · "+c("Selesai")+" siap diambil";
   if(seen>=0&&ORD.length>seen)beep();seen=ORD.length;
   $("#list").innerHTML=ORD.length?ORD.map(card).join(""):'<p class="empty">Belum ada order untuk tanggal ini.</p>';
 }
@@ -77,6 +77,7 @@ $("#list").addEventListener("click",async e=>{
     if(a==="pay"){await st("Lunas");o.status="Lunas";draw();await printOrder(o)}
     else if(a==="print")await printOrder(o);
     else if(a==="done")await st("Selesai");
+    else if(a==="taken")await st("Diambil");
     else if(a==="cancel"&&confirm("Batalkan order "+o.id+"?"))await st("Batal");
   }catch(_){alert("Gagal menyimpan. Cek koneksi lalu coba lagi.")}
   busy=false;load();
