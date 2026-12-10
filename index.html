@@ -367,6 +367,26 @@ input,select{font-family:inherit;}
 .queue b{font-family:var(--font-display);font-size:1.25rem;color:var(--lime);font-weight:600;line-height:1}
 .queue b.txt{font-family:inherit;font-size:.88rem}
 .btn-wa.wait{opacity:.6;pointer-events:none}
+.steps li{display:block;position:relative;padding-left:34px}.steps li::before{position:absolute;left:0;top:1px;margin-top:0}
+.edit{margin-top:6px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.78rem;font-weight:600;color:var(--green-800)}
+.edit:hover{background:#EAF2E4}
+.mini{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--green-800);color:#fff;text-decoration:none;border-radius:999px;padding:14px 22px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.28);z-index:70}
+.mini[hidden]{display:none}.mini b{color:var(--lime)}body.hasbar .toast{bottom:86px}
+.checkout-grid>.order-card{grid-column:2;grid-row:1/span 2}.checkout-grid>div:first-child{grid-column:1;grid-row:1}
+.track{grid-column:1;grid-row:2;background:var(--paper);border-radius:var(--r-xl);padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.2)}
+.track h3{font-family:var(--font-display);font-size:1.3rem;margin:0 0 4px;color:var(--green-900)}
+.track .hint{margin:0 0 12px;color:var(--muted);font-size:.86rem}
+.trow{display:flex;gap:8px}.trow input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);font:inherit;font-size:.95rem}
+.trow button{background:var(--green-800);color:#fff;border-radius:var(--r-sm);padding:0 18px;font-weight:600}
+.tk-sub{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:16px 0 6px;font-weight:600;color:var(--green-900);font-size:.92rem}
+.tk-sub button{color:var(--muted);font-size:.8rem;text-decoration:underline;font-weight:400}
+.tk{display:grid;grid-template-columns:46px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tk>b{font-family:var(--font-display);font-size:1.3rem;color:var(--green-800);text-align:center}
+.tk .it{font-size:.9rem}.tk small{display:block;color:var(--muted);font-size:.78rem}
+.tk em{font-style:normal;font-size:.75rem;font-weight:600;padding:4px 10px;border-radius:999px;background:#F3E6B8;color:#7A5B00;white-space:nowrap}
+.tk em.Lunas{background:#D9EBD4;color:#1E5B2E}.tk em.Selesai{background:#E4E4E4;color:#555}.tk em.Batal{background:#F4D5D2;color:#8E1F18}
+.tk-note{color:var(--muted);font-size:.88rem;margin:10px 0 0}
+@media(max-width:900px){.checkout-grid>.order-card,.checkout-grid>div:first-child,.track{grid-column:1;grid-row:auto}}
 </style>
 </head>
 <body>
@@ -474,6 +494,7 @@ input,select{font-family:inherit;}
         <a href="#menu" class="cont">Continue shopping</a>
       </div>
     </div>
+<div class="track"><h3>Cek status pesanan</h3><p class="hint">Cari dengan nomor WhatsApp, atau lihat antrian hari ini.</p><div class="trow"><input id="trackPhone" type="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" autocomplete="off"><button id="trackBtn">Cari</button></div><div class="tk-sub" id="trackTitle">Antrian hari ini</div><div id="trackList"></div></div>
   </div>
 </section>
 </div>
@@ -541,6 +562,7 @@ input,select{font-family:inherit;}
   </div>
 </div>
 
+<a href="#cart" class="mini" id="mini" hidden><span id="miniTxt"></span><b>Lihat keranjang →</b></a>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 
@@ -613,10 +635,10 @@ function paintDetail(){
   paintNf();
   $("#dIce").innerHTML=CONFIG.iceLevels.map((t,i)=>`<button class="${i===cur.ice?"on":""}" data-ice="${i}" aria-pressed="${i===cur.ice}">${t}</button>`).join("");
   $("#dAdds").innerHTML=CONFIG.addons.map(([k,t])=>`<button class="${cur.adds.has(k)?"on":""}" data-addon="${k}" aria-pressed="${cur.adds.has(k)}">${cur.m.rec.includes(k)?'<span class="rec">★<span class="rt"> Recommended</span></span>':""}${t}<small>+${rupiah(CONFIG.addonPrice)}</small></button>`).join("");
-  $("#dAdd").textContent="Add to Cart · "+rupiah(curPrice());
+  $("#dAdd").textContent=(cur.edit!=null?"Simpan perubahan":"Add to Cart")+" · "+rupiah(curPrice());
 }
-function openDetail(id){
-  const m=item(id);cur={m,ice:0,adds:new Set()};
+function openDetail(id,ei){
+  const m=item(id),l=ei==null?null:cart[ei];cur={m,ice:l?l.ice:0,adds:new Set(l?l.adds:[]),edit:ei==null?null:ei};
   $("#dCat").textContent=CONFIG.cats.find(c=>c.id===m.cat).name;
   $("#dName").textContent=m.name;$("#dPrice").textContent=rupiah(m.price);$("#dDesc").textContent=m.desc;
   $("#dImg").style.background=soft(m);$("#dImg").innerHTML=media(m);
@@ -632,17 +654,23 @@ const opts=l=>[CONFIG.iceLevels[l.ice],...l.adds.map(a=>"+"+CONFIG.addons.find(x
 const total=()=>cart.reduce((t,l)=>t+unit(l)*l.qty,0);
 function itemLines(){return cart.map(l=>l.qty+"× "+item(l.id).name+" · "+opts(l)+" — "+rupiah(unit(l)*l.qty))}
 function renderCart(){
-  $("#orderItems").innerHTML=cart.length?cart.map((l,i)=>{const m=item(l.id);return `<div class="order-line"><div class="name"><strong>${m.name}</strong><small>${opts(l)}</small><small>${rupiah(unit(l))} each</small></div><div class="qty"><button data-dec="${i}" aria-label="Kurangi ${m.name}">−</button><output>${l.qty}</output><button data-inc="${i}" aria-label="Tambah ${m.name}">+</button></div><div class="sum">${rupiah(unit(l)*l.qty)}</div></div>`}).join(""):'<p class="order-empty">Keranjang masih kosong. Pilih smoothie di menu dulu ya.</p>';
+  $("#orderItems").innerHTML=cart.length?cart.map((l,i)=>{const m=item(l.id);return `<div class="order-line"><div class="name"><strong>${m.name}</strong><small>${opts(l)}</small><small>${rupiah(unit(l))} each</small><button class="edit" data-edit="${i}">✎ Edit</button></div><div class="qty"><button data-dec="${i}" aria-label="Kurangi ${m.name}">−</button><output>${l.qty}</output><button data-inc="${i}" aria-label="Tambah ${m.name}">+</button></div><div class="sum">${rupiah(unit(l)*l.qty)}</div></div>`}).join(""):'<p class="order-empty">Keranjang masih kosong. Pilih smoothie di menu dulu ya.</p>';
   $("#cartCount").textContent=cart.reduce((a,l)=>a+l.qty,0);
   $("#orderTotal").textContent=rupiah(total());
-  $("#payBtn").disabled=!cart.length;
+  $("#payBtn").disabled=!cart.length;paintMini();
 }
 function addLine(){
-  const l={id:cur.m.id,ice:cur.ice,adds:[...cur.adds].sort(),qty:1},ex=cart.find(x=>keyOf(x)===keyOf(l));
-  ex?ex.qty++:cart.push(l);
+  const l={id:cur.m.id,ice:cur.ice,adds:[...cur.adds].sort(),qty:1};
+  if(cur.edit!=null){
+    l.qty=cart[cur.edit].qty;cart.splice(cur.edit,1);
+    const ex=cart.find(x=>keyOf(x)===keyOf(l));ex?ex.qty+=l.qty:cart.splice(cur.edit,0,l);
+    showToast("Pesanan diperbarui");
+  }else{
+    const ex=cart.find(x=>keyOf(x)===keyOf(l));ex?ex.qty++:cart.push(l);
+    showToast(item(l.id).name+" ditambahkan ke keranjang");
+  }
   closeDetail();renderCart();
   const cb=$("#cartBtn");cb.classList.add("bump");setTimeout(()=>cb.classList.remove("bump"),360);
-  location.hash="#cart";
 }
 
 /* ---------- halaman ---------- */
@@ -650,6 +678,7 @@ function route(){
   const h=location.hash.slice(1),pg=h==="menu"?"menu":h==="cart"?"cart":"welcome";
   ["welcome","menu","cart"].forEach(p=>$("#p-"+p).hidden=p!==pg);
   h==="about"?$("#about").scrollIntoView({behavior:"smooth"}):window.scrollTo(0,0);
+  paintMini();if(pg==="cart")trackLoad();
 }
 
 /* ============================================================
@@ -752,13 +781,27 @@ function buildWaText(o, withProof){
 }
 
 /* catat order ke Google Sheet — diam-diam, tidak menghambat pembeli */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function jsonp(id){return new Promise((ok,no)=>{
+  const cb="cb"+Date.now()+Math.floor(Math.random()*1e4),sc=document.createElement("script");
+  const end=()=>{clearTimeout(t);delete window[cb];sc.remove()},t=setTimeout(()=>{end();no()},5000);
+  window[cb]=d=>{end();ok(d)};sc.onerror=()=>{end();no()};
+  sc.src=CONFIG.logUrl+"?id="+encodeURIComponent(id)+"&callback="+cb;document.head.appendChild(sc);
+})}
 async function logOrder(o){
   if(!CONFIG.logUrl)return null;
-  const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),12000);
+  const init={method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({id:o.id,name:o.name,phone:o.phone,email:o.email||"",items:itemLines().join(" | "),total:o.total,date:o.date,time:o.time,location:CONFIG.pickupLocation})};
   try{
-    const r=await fetch(CONFIG.logUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},signal:ctrl.signal,body:JSON.stringify({id:o.id,name:o.name,phone:o.phone,email:o.email||"",items:itemLines().join(" | "),total:o.total,date:o.date,time:o.time,location:CONFIG.pickupLocation})});
-    const j=await r.json();return j&&j.ok&&j.queue?j.queue:null;
-  }catch(_){return null}finally{clearTimeout(t)}
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+    const r=await fetch(CONFIG.logUrl,{...init,signal:c.signal});clearTimeout(t);
+    const j=await r.json();if(j&&j.ok&&j.queue)return j.queue;
+  }catch(_){}
+  for(let i=0;i<3;i++){ /* balasan tidak terbaca: kirim ulang (aman, ID sama) lalu tanya nomornya lewat ID order */
+    if(i===1)fetch(CONFIG.logUrl,{...init,mode:"no-cors"}).catch(()=>{});
+    await sleep(1500);
+    try{const j=await jsonp(o.id);if(j&&j.queue)return j.queue}catch(_){}
+  }
+  return null;
 }
 
 function renderQris(){
@@ -795,7 +838,7 @@ function openModal(){
   $("#step1").hidden=false;$("#step2").hidden=true;$("#payTitle").textContent="Kirim pesanan kamu";
   setWa();paintQueue();
   $("#payModal").classList.add("open");document.body.style.overflow="hidden";$("#closeModal").focus();
-  if(fresh)logOrder(o).then(q=>{o.queue=q;o.pending=false;if(o===currentOrder){setWa();paintQueue()}});
+  if(fresh){logOrder(o).then(q=>{o.queue=q;o.pending=false;if(o===currentOrder){setWa();paintQueue()}});setTimeout(()=>{if(o===currentOrder&&o.pending)waBusy(false)},8000)}
 }
 
 function goStep2(){
@@ -813,11 +856,47 @@ function closeModal(){
 
 
 
+/* ---------- bar keranjang & cek status ---------- */
+function paintMini(){
+  const n=cart.reduce((a,l)=>a+l.qty,0),on=n>0&&!$("#p-menu").hidden;
+  $("#mini").hidden=!on;document.body.classList.toggle("hasbar",on);
+  if(on)$("#miniTxt").textContent=n+" item · "+rupiah(total());
+}
+const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function gjsonp(q){return new Promise((ok,no)=>{
+  const cb="t"+Date.now()+Math.floor(Math.random()*1e4),sc=document.createElement("script");
+  const end=()=>{clearTimeout(t);delete window[cb];sc.remove()},t=setTimeout(()=>{end();no()},10000);
+  window[cb]=d=>{end();ok(d)};sc.onerror=()=>{end();no()};
+  sc.src=CONFIG.logUrl+"?"+new URLSearchParams({...q,callback:cb});document.head.appendChild(sc);
+})}
+let tkQ="";
+const TK_LABEL={"Menunggu bayar":"Menunggu bayar","Lunas":"Lunas","Selesai":"Selesai","Batal":"Dibatalkan"};
+function tkRow(o){
+  const its=String(o.items).split(" | ").map(l=>l.split(" — ")[0].split(" · ")[0]).join(", ");
+  return `<div class="tk"><b>${o.queue?"#"+o.queue:"-"}</b><div><span class="it">${esc(its)}</span><small>${tkQ?esc(o.day)+" · ":""}Pickup ${esc(o.time)} · ${esc(o.phone)}</small></div><em class="${esc(o.status)}">${esc(TK_LABEL[o.status]||o.status)}</em></div>`;
+}
+async function trackLoad(){
+  const box=$("#trackList");if(!CONFIG.logUrl)return;
+  box.innerHTML='<p class="tk-note">Memuat…</p>';
+  $("#trackTitle").innerHTML=tkQ?'<span>Pesanan untuk nomor itu</span><button id="tkAll">Lihat antrian hari ini</button>':"Antrian hari ini";
+  try{
+    const d=await gjsonp(tkQ?{action:"track",phone:tkQ}:{action:"track",date:todayISO()});
+    if(!d||!d.ok)throw 0;
+    box.innerHTML=d.orders.length?d.orders.map(tkRow).join(""):'<p class="tk-note">'+(tkQ?"Tidak ada pesanan untuk nomor itu.":"Belum ada pesanan hari ini.")+'</p>';
+  }catch(_){box.innerHTML='<p class="tk-note">Gagal memuat. Coba lagi sebentar.</p>'}
+}
+function doTrack(){const d=$("#trackPhone").value.replace(/\D/g,"");if(d&&d.length<9){showToast("Masukkan nomor WhatsApp lengkap");return}tkQ=d;trackLoad()}
+$("#trackBtn").addEventListener("click",doTrack);
+$("#trackPhone").addEventListener("keydown",e=>{if(e.key==="Enter")doTrack()});
+document.addEventListener("click",e=>{if(e.target.id==="tkAll"){tkQ="";$("#trackPhone").value="";trackLoad()}});
+setInterval(()=>{if(!$("#p-cart").hidden&&!document.hidden)trackLoad()},20000);
+
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-cat],[data-open],[data-ice],[data-addon],[data-inc],[data-dec]");if(!t)return;
+  const t=e.target.closest("[data-cat],[data-open],[data-edit],[data-ice],[data-addon],[data-inc],[data-dec]");if(!t)return;
   const d=t.dataset;
   if(d.cat){activeCat=d.cat;renderMenu()}
+  else if(d.edit!==undefined)openDetail(cart[+d.edit].id,+d.edit);
   else if(d.open)openDetail(d.open);
   else if(d.ice!==undefined){cur.ice=+d.ice;paintDetail()}
   else if(d.addon){cur.adds.has(d.addon)?cur.adds.delete(d.addon):cur.adds.add(d.addon);paintDetail()}
